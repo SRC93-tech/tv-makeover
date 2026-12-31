@@ -515,8 +515,19 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             gridLp.gravity = Gravity.BOTTOM;
             grid.setLayoutParams(gridLp);
             grid.setPadding(edgePad, Math.round(14 * density), edgePad, Math.round(14 * density));
-            grid.setHorizontalFadingEdgeEnabled(true);
-            grid.setFadingEdgeLength(Math.round(52 * density));
+            if (whiteLogoIcons) {
+                grid.setHorizontalFadingEdgeEnabled(true);
+                grid.setFadingEdgeLength(Math.round(52 * density));
+            } else {
+                // Whole cards only: the side margins are exactly what BAR_VISIBLE cards leave over, and
+                // clipping to them hides the next card instead of slicing it at the screen edge.
+                int screenW = getResources().getDisplayMetrics().widthPixels;
+                int itemW = AppAdapter.barItemWidthPx(screenW - 2 * Math.round(AppAdapter.BAR_EDGE_DP * density));
+                int spare = screenW - AppAdapter.BAR_VISIBLE * itemW;
+                grid.setPadding(spare / 2, 0, spare - spare / 2, 0);
+                grid.setClipToPadding(true);
+                addBarArrows();
+            }
             grid.setWillNotDraw(false);
             grid.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false) {
                 @Override
@@ -608,6 +619,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (singleRowBar) {
                 int tileW = AppAdapter.tileWidthPx(inner, COLUMNS, density);
                 int itemH = AppAdapter.itemHeightPx(AppAdapter.tileHeightPx(tileW), density);
+                if (!whiteLogoIcons) {
+                    int cardW = AppAdapter.barItemWidthPx(inner) - 2 * Math.round(AppAdapter.BAR_PAD_H_DP * density);
+                    itemH = Math.round(cardW * 9f / 16f + (29 + 2 * AppAdapter.BAR_PAD_V_DP) * density);
+                }
                 if (reorderHint != null && reorderHint.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                     ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) reorderHint.getLayoutParams();
                     int bannerBottom = Math.round(itemH + 28 * density);
@@ -1625,7 +1640,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (dockRow) hideHero();
             else if (!singleRowBar) showGlowOnly(position);
             if (singleRowBar) {
-                revealRect.set(-(int) pad * 2, 0, item.getWidth() + (int) pad * 2, item.getHeight());
+                int extra = whiteLogoIcons ? (int) pad * 2 : 0;
+                revealRect.set(-extra, 0, item.getWidth() + extra, item.getHeight());
             } else {
                 revealRect.set(0, -(int) pad * 2, item.getWidth(), item.getHeight() + (int) pad);
             }
@@ -2368,8 +2384,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         focusGlassOnCard(pos, card, false, true);
         View item = (View) card.getParent();
-        float pad = 6f * density;
-        revealRect.set(-(int) pad * 2, 0, item.getWidth() + (int) pad * 2, item.getHeight());
+        int extra = whiteLogoIcons ? (int) (6f * density) * 2 : 0;
+        revealRect.set(-extra, 0, item.getWidth() + extra, item.getHeight());
         grid.requestChildRectangleOnScreen(item, revealRect, !animations);
     }
 
@@ -2462,6 +2478,42 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             pendingFocusScroll = null;
             grid.stopScroll();
         }
+    }
+
+    /** Small arrows in the bar's side margins, shown while there are more apps that way. */
+    private void addBarArrows() {
+        TextView left = barArrow("\u2039", Gravity.BOTTOM | Gravity.LEFT);
+        TextView right = barArrow("\u203A", Gravity.BOTTOM | Gravity.RIGHT);
+        Runnable update = () -> {
+            left.setVisibility(grid.canScrollHorizontally(-1) ? View.VISIBLE : View.INVISIBLE);
+            right.setVisibility(grid.canScrollHorizontally(1) ? View.VISIBLE : View.INVISIBLE);
+        };
+        grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                update.run();
+            }
+        });
+        grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> grid.post(update));
+    }
+
+    private TextView barArrow(String glyph, int gravity) {
+        TextView arrow = new TextView(this);
+        arrow.setText(glyph);
+        arrow.setTextColor(0xCCFFFFFF);
+        arrow.setTextSize(30f);
+        arrow.setGravity(Gravity.CENTER);
+        arrow.setIncludeFontPadding(false);
+        arrow.setVisibility(View.INVISIBLE);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                Math.round(AppAdapter.BAR_EDGE_DP * density), Math.round(40 * density), gravity);
+        // Level with the middle of the cards: under them are the item's padding and the 29dp name row.
+        int cardW = AppAdapter.barItemWidthPx(getResources().getDisplayMetrics().widthPixels
+                - 2 * Math.round(AppAdapter.BAR_EDGE_DP * density)) - 2 * Math.round(AppAdapter.BAR_PAD_H_DP * density);
+        lp.bottomMargin = Math.round((AppAdapter.BAR_PAD_V_DP + 29 - 20) * density + cardW * 9f / 32f);
+        ((ViewGroup) gridContainer).addView(arrow, lp);
+        return arrow;
     }
 
     private void focusTile(int position) {

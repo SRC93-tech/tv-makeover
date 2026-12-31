@@ -92,6 +92,15 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     static final float FOCUS_SCALE = 1.10f;
+
+    /** The single-row bar of app cards: whole cards on screen, its side margin, and each item's padding (dp). */
+    static final int BAR_VISIBLE = 8;
+    static final float BAR_EDGE_DP = 40, BAR_PAD_H_DP = 8, BAR_PAD_V_DP = 14;
+
+    /** Width of one bar item, so that exactly BAR_VISIBLE of them fill the grid between its side margins. */
+    static int barItemWidthPx(int innerWidthPx) {
+        return innerWidthPx / BAR_VISIBLE;
+    }
     /**
      * Design size of a tile (dp): 349x165px on the DreamOS 1080p design. Tiles shrink from here when the columns
      * don't fit, see tileWidthPx.
@@ -362,14 +371,19 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         int w = singleRowBar ? tileWidthPx(inner, dockSize, density)
                 : tileWidthPx(inner, parent.getHeight(), dockSize, rowsBelowDock, dockTitle, dockRow, density);
         int h = tileHeightPx(w);
+        boolean cardBar = singleRowBar && !whiteLogoIcons;
+        if (cardBar) {
+            w = barItemWidthPx(inner) - 2 * Math.round(BAR_PAD_H_DP * density);
+            h = Math.round(w * 9f / 16f);   // the shape of a TV banner, so no logo is cropped
+        }
         if (viewType == 1) {
             View row = LayoutInflater.from(ctx).inflate(R.layout.row_app_library, parent, false);
             View button = row.findViewById(R.id.btnLibrary);
             if (singleRowBar) {
                 row.setLayoutParams(new RecyclerView.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                int padH = Math.round((whiteLogoIcons ? 10 : 12) * density);
-                int padV = Math.round(8 * density);
+                int padH = Math.round(BAR_PAD_H_DP * density);
+                int padV = Math.round((cardBar ? BAR_PAD_V_DP : 8) * density);
                 row.setPadding(padH, padV, padH, padV);
                 if (button instanceof android.widget.LinearLayout) {
                     ((android.widget.LinearLayout) button).setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -385,7 +399,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 View icon = row.findViewById(R.id.libraryIcon);
                 if (icon != null) {
                     ViewGroup.LayoutParams ilp = icon.getLayoutParams();
-                    int isize = Math.round((whiteLogoIcons ? 42 : 24) * density);
+                    int isize = Math.round((whiteLogoIcons ? 42 : 20) * density);
                     ilp.width = isize;
                     ilp.height = isize;
                     icon.setLayoutParams(ilp);
@@ -394,9 +408,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 if (label instanceof TextView && label.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
                     ViewGroup.MarginLayoutParams llp = (ViewGroup.MarginLayoutParams) label.getLayoutParams();
                     llp.setMarginStart(0);
-                    llp.topMargin = Math.round(6 * density);
+                    llp.topMargin = Math.round((cardBar ? 3 : 6) * density);
                     label.setLayoutParams(llp);
-                    ((TextView) label).setTextSize(14f);
+                    ((TextView) label).setTextSize(cardBar ? 12f : 14f);
                     if (whiteLogoIcons) label.setAlpha(0f);
                 }
                 if (whiteLogoIcons) {
@@ -458,8 +472,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         if (singleRowBar) {
             v.setLayoutParams(new RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            int padH = Math.round((whiteLogoIcons ? 10 : 12) * density);
-            int padV = Math.round(8 * density);
+            int padH = Math.round(BAR_PAD_H_DP * density);
+            int padV = Math.round((cardBar ? BAR_PAD_V_DP : 8) * density);
             v.setPadding(padH, padV, padH, padV);
         }
         View card = v.findViewById(R.id.card);
@@ -478,6 +492,14 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
             iconView.setLayoutParams(ilp);
         }
+        if (cardBar) {
+            // An app with no banner shows its icon centred on the card; its name sits under the card.
+            View iconView = v.findViewById(R.id.icon);
+            android.widget.FrameLayout.LayoutParams ilp = (android.widget.FrameLayout.LayoutParams) iconView.getLayoutParams();
+            ilp.width = ilp.height = Math.round(34 * density);
+            ilp.bottomMargin = 0;
+            ((TextView) v.findViewById(R.id.name)).setTextSize(12f);
+        }
         View name = v.findViewById(R.id.name);
         ViewGroup.MarginLayoutParams nameLp = (ViewGroup.MarginLayoutParams) name.getLayoutParams();
         nameLp.width = tileW;
@@ -489,7 +511,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             v.setPadding(v.getPaddingLeft(), pad, v.getPaddingRight(), pad);
         }
         name.setLayoutParams(nameLp);
-        return new Holder(v, listener, animations, advancedEffects, reducedMotion, whiteLogoIcons);
+        return new Holder(v, listener, animations, advancedEffects, reducedMotion, whiteLogoIcons, cardBar);
     }
 
     @Override
@@ -513,8 +535,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         h.name.setText(e.name);
         h.name.setVisibility(!singleRowBar && dockRow && position < dockSize ? View.INVISIBLE : View.VISIBLE);   // the dock has no labels
         boolean focused = h.card.isFocused();   // a rebind after reload() can hit the focused tile
-        h.name.setAlpha(focused ? 1f : 0f);
-        h.name.setTranslationY(focused ? ctx.getResources().getDisplayMetrics().density * 4f : -ctx.getResources().getDisplayMetrics().density * 6f);
+        h.name.setAlpha(focused ? 1f : h.restNameAlpha);
+        h.name.setTranslationY(focused || h.namesAlways ? ctx.getResources().getDisplayMetrics().density * 4f
+                : -ctx.getResources().getDisplayMetrics().density * 6f);
         h.card.setScaleX(focused && animations ? focusScale() : 1f);
         h.card.setScaleY(focused && animations ? focusScale() : 1f);
         h.card.setAlpha(whiteLogoIcons ? (focused ? 1f : 0.78f) : 1f);
@@ -540,7 +563,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             h.icon.setImageDrawable(e.icon);
             h.icon.setVisibility(View.VISIBLE);
             h.label.setText(e.label);
-            h.label.setVisibility(View.VISIBLE);
+            h.label.setVisibility(h.namesAlways ? View.GONE : View.VISIBLE);
         }
         h.card.setOnClickListener(v -> launch(e));
         h.card.setOnLongClickListener(v -> {
@@ -768,10 +791,15 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         final boolean advancedEffects;
         final boolean reducedMotion;
         final boolean whiteLogoIcons;
+        /** The card bar names every app, dimmed until focused. */
+        final boolean namesAlways;
+        final float restNameAlpha;
 
         Holder(View v, TileListener listener, boolean animations, boolean advancedEffects,
-               boolean reducedMotion, boolean whiteLogoIcons) {
+               boolean reducedMotion, boolean whiteLogoIcons, boolean namesAlways) {
             super(v);
+            this.namesAlways = namesAlways;
+            this.restNameAlpha = namesAlways ? 0.72f : 0f;
             card = v.findViewById(R.id.card);
             banner = v.findViewById(R.id.banner);
             icon = v.findViewById(R.id.icon);
@@ -820,8 +848,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     view.setTranslationZ(0f);
                     banner.setScaleX(1f);
                     banner.setScaleY(1f);
-                    name.setAlpha(focused ? 1f : 0f);
-                    name.setTranslationY(0f);
+                    name.setAlpha(focused ? 1f : restNameAlpha);
+                    name.setTranslationY(namesAlways ? density * 4f : 0f);
                 } else if (reducedMotion) {
                     view.animate().scaleX(s).scaleY(s).alpha(targetAlpha)
                             .translationY(targetTy)
@@ -829,7 +857,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                             .setDuration(focused ? 120 : 80)
                             .setInterpolator(new DecelerateInterpolator())
                             .withLayer().start();
-                    name.animate().alpha(focused ? 1f : 0f).setDuration(100).start();
+                    name.animate().alpha(focused ? 1f : restNameAlpha).setDuration(100).start();
                     // Same place as the full motion's slide ends: the layout's -6dp is only its starting point, and
                     // left there the name overlaps the zoomed tile.
                     // Only on focus: snapping it back to -6dp while it fades out would jump it up over the tile.
@@ -846,8 +874,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                         banner.animate().scaleX(focused ? 1.035f : 1f).scaleY(focused ? 1.035f : 1f)
                                 .setDuration(280).start();
                     }
-                    name.animate().alpha(focused ? 1f : 0f)
-                            .translationY(focused ? density * 4f : -density * 6f)
+                    name.animate().alpha(focused ? 1f : restNameAlpha)
+                            .translationY(focused || namesAlways ? density * 4f : -density * 6f)
                             .setDuration(220).start();
                 }
                 int pos = getBindingAdapterPosition();

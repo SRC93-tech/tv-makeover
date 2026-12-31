@@ -43,7 +43,7 @@ public class RollingSecondsView extends View {
     public RollingSecondsView(Context context, AttributeSet attrs) {
         super(context, attrs);
         float density = getResources().getDisplayMetrics().density;
-        float textSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 18f, getResources().getDisplayMetrics());
+        float textSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 24f, getResources().getDisplayMetrics());
         paint.setTextSize(textSizePx);
         paint.setColor(0xD9FFFFFF);
         paint.setShadowLayer(6f * density / 2f, 0f, 1f * density / 2f, 0x66000000);
@@ -122,6 +122,12 @@ public class RollingSecondsView extends View {
             invalidate();
         });
         rollAnim.start();
+    }
+
+    /** Lets the clock row line the seconds up with the hours and minutes. */
+    @Override
+    public int getBaseline() {
+        return Math.round(textBaselineOffset);
     }
 
     @Override

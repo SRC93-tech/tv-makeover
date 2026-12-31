@@ -41,6 +41,7 @@
 
     <!-- A tile's name instead of the app's own: "package=Name". It also shows above the dock. -->
     <string-array name="app_labels">
+        <item>com.jio.media.jiotvplus=JioTV+</item>
     </string-array>
     <!-- A tile's artwork instead of the app's banner: "package=drawable", a banner_* drawable bundled with the
          launcher (res/drawable). banner_tv is a magenta field with the Live TV glyph. -->
@@ -203,8 +204,8 @@
 
     <!-- Animated hero Sharingan portrait with cursor tracking, blinking eyes, and wake spin. -->
     <bool name="hero_eye_wallpaper">true</bool>
-    <!-- Crisp monochrome white logos with transparent boxless backgrounds instead of app banners. -->
-    <bool name="white_logo_icons">true</bool>
+    <!-- true: monochrome white logos with no boxes. false: each app's own banner or icon on a card. -->
+    <bool name="white_logo_icons">false</bool>
     <!-- Soft radial crimson/white spotlight glow trailing the focused icon. -->
     <bool name="spotlight_glow">true</bool>
     <!-- Vertically rolling seconds dial next to the Home clock. -->

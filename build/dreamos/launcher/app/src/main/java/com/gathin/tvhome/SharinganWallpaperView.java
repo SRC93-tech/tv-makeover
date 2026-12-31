@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
@@ -71,6 +72,10 @@ public class SharinganWallpaperView extends View {
     private final Paint catchlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint eyelidFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint lashRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint eyeMaskPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private Bitmap leftEyeMask, rightEyeMask;
+    private final RectF leftLayer = new RectF();
+    private final RectF rightLayer = new RectF();
     private final Paint hairStrandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final Path leftEyeClip = new Path();
@@ -134,6 +139,7 @@ public class SharinganWallpaperView extends View {
                 0.00f,  0.00f, 0.00f, 1f, 0f
         })));
         flashlightPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SCREEN));
+        eyeMaskPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
 
         irisOuterRimPaint.setStyle(Paint.Style.STROKE);
         irisOuterRimPaint.setColor(0xD9450308);
@@ -209,6 +215,10 @@ public class SharinganWallpaperView extends View {
         buildEyeSocketClip(leftEyeClip, leftSocketBounds, ox, oy, imgW, imgH, true);
         buildEyeSocketClip(rightEyeClip, rightSocketBounds, ox, oy, imgW, imgH, false);
 
+        float feather = Math.max(1.5f, 3.5f * imgScale);
+        leftEyeMask = buildEyeMask(leftEyeClip, leftSocketBounds, leftLayer, feather);
+        rightEyeMask = buildEyeMask(rightEyeClip, rightSocketBounds, rightLayer, feather);
+
         leftScleraPaint.setShader(new RadialGradient(
                 leftSocketBounds.centerX(), leftSocketBounds.centerY() + leftSocketBounds.height() * 0.08f,
                 Math.max(10f, leftSocketBounds.width() * 0.56f),
@@ -241,8 +251,8 @@ public class SharinganWallpaperView extends View {
 
         eyeShadowPaint.setShader(new LinearGradient(
                 0f, Math.min(leftSocketBounds.top, rightSocketBounds.top),
-                0f, Math.min(leftSocketBounds.top, rightSocketBounds.top) + irisRadius * 0.45f,
-                new int[]{0x5C04060A, 0x0004060A},
+                0f, Math.min(leftSocketBounds.top, rightSocketBounds.top) + irisRadius * 0.8f,
+                new int[]{0x9904060A, 0x0004060A},
                 null,
                 Shader.TileMode.CLAMP));
 
@@ -316,15 +326,29 @@ public class SharinganWallpaperView extends View {
             out.quadTo(ox + 0.324f * imgW, oy + 0.454f * imgH, x0, y0);
             out.close();
         } else {
-            float x0 = ox + 0.471f * imgW, y0 = oy + 0.420f * imgH;
+            float x0 = ox + 0.484f * imgW, y0 = oy + 0.419f * imgH;
             out.moveTo(x0, y0);
-            out.quadTo(ox + 0.495f * imgW, oy + 0.391f * imgH, ox + 0.518f * imgW, oy + 0.382f * imgH);
-            out.quadTo(ox + 0.539f * imgW, oy + 0.384f * imgH, ox + 0.549f * imgW, oy + 0.400f * imgH);
-            out.quadTo(ox + 0.538f * imgW, oy + 0.431f * imgH, ox + 0.514f * imgW, oy + 0.437f * imgH);
-            out.quadTo(ox + 0.489f * imgW, oy + 0.435f * imgH, x0, y0);
+            out.quadTo(ox + 0.499f * imgW, oy + 0.389f * imgH, ox + 0.519f * imgW, oy + 0.385f * imgH);
+            out.quadTo(ox + 0.537f * imgW, oy + 0.385f * imgH, ox + 0.545f * imgW, oy + 0.402f * imgH);
+            out.quadTo(ox + 0.533f * imgW, oy + 0.431f * imgH, ox + 0.513f * imgW, oy + 0.436f * imgH);
+            out.quadTo(ox + 0.496f * imgW, oy + 0.434f * imgH, x0, y0);
             out.close();
         }
         out.computeBounds(bounds, true);
+    }
+
+    /** The eye opening with a soft edge, drawn once; clipping to the path left hard, jagged outlines. */
+    private static Bitmap buildEyeMask(Path eye, RectF bounds, RectF layer, float feather) {
+        layer.set((float) Math.floor(bounds.left - feather * 2f), (float) Math.floor(bounds.top - feather * 2f),
+                (float) Math.ceil(bounds.right + feather * 2f), (float) Math.ceil(bounds.bottom + feather * 2f));
+        Bitmap mask = Bitmap.createBitmap(Math.max(1, (int) layer.width()), Math.max(1, (int) layer.height()),
+                Bitmap.Config.ALPHA_8);
+        Canvas c = new Canvas(mask);
+        c.translate(-layer.left, -layer.top);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setMaskFilter(new BlurMaskFilter(feather, BlurMaskFilter.Blur.NORMAL));
+        c.drawPath(eye, p);
+        return mask;
     }
 
     private void buildTomoePath(float r) {
@@ -474,10 +498,10 @@ public class SharinganWallpaperView extends View {
         }
 
         if (irisRadius > 0f) {
-            drawEye(canvas, leftEyeClip, leftSocketBounds, leftScleraPaint,
+            drawEye(canvas, leftEyeMask, leftLayer, leftSocketBounds, leftScleraPaint,
                     leftCx + curLeftDx, leftCy + curLeftDy,
                     LEFT_IRIS_SCALE_X, LEFT_IRIS_SCALE_Y);
-            drawEye(canvas, rightEyeClip, rightSocketBounds, rightScleraPaint,
+            drawEye(canvas, rightEyeMask, rightLayer, rightSocketBounds, rightScleraPaint,
                     rightCx + curRightDx, rightCy + curRightDy,
                     1f, 1f);
 
@@ -493,21 +517,20 @@ public class SharinganWallpaperView extends View {
         canvas.drawRect(0f, getHeight() * 0.65f, getWidth(), getHeight(), bottomScrimPaint);
     }
 
-    private void drawEye(Canvas canvas, Path eyeClip, RectF bounds, Paint socketScleraPaint,
+    private void drawEye(Canvas canvas, Bitmap mask, RectF layer, RectF bounds, Paint socketScleraPaint,
                          float cx, float cy, float irisScaleX, float irisScaleY) {
         float openFraction = Math.max(0f, 1f - blinkCloseFraction);
 
-        canvas.save();
-        canvas.clipPath(eyeClip);
+        int saved = canvas.saveLayer(layer, null);
 
         // Shaded radial sclera melts into inner tear-duct & outer corner shadows seamlessly
-        canvas.drawRect(bounds, socketScleraPaint);
+        canvas.drawRect(layer, socketScleraPaint);
 
         // Crimson Sharingan bloom + spinning iris
         canvas.save();
         canvas.translate(cx, cy);
         canvas.scale(irisScaleX, irisScaleY);
-        redAuraPaint.setAlpha((int) (235 + 20 * wakePulseAlpha));
+        redAuraPaint.setAlpha((int) (120 + 100 * wakePulseAlpha));
         canvas.drawCircle(0f, 0f, irisRadius * 1.85f, redAuraPaint);
 
         canvas.drawCircle(0f, 0f, irisRadius, irisPaint);
@@ -529,7 +552,7 @@ public class SharinganWallpaperView extends View {
         canvas.restore();
 
         // Subtle inner upper-eyelid shadow for anime depth
-        canvas.drawRect(bounds, eyeShadowPaint);
+        canvas.drawRect(layer, eyeShadowPaint);
 
         // Eyelid blink shutter closing smoothly from top to bottom
         if (blinkCloseFraction > 0.005f) {
@@ -539,14 +562,15 @@ public class SharinganWallpaperView extends View {
             canvas.drawPath(blinkRectPath, eyelidFillPaint);
             canvas.drawLine(bounds.left, lidBottom, bounds.right, lidBottom, lashRimPaint);
         }
-        canvas.restore();
+        canvas.drawBitmap(mask, layer.left, layer.top, eyeMaskPaint);
+        canvas.restoreToCount(saved);
 
         // Soft luminous crimson aura spilling gently across iris, lashes, and upper shadow
         if (openFraction > 0.02f) {
             canvas.save();
             canvas.translate(cx, cy);
             canvas.scale(irisScaleX, irisScaleY);
-            outerGlowPaint.setAlpha((int) ((135 + 85 * wakePulseAlpha) * openFraction));
+            outerGlowPaint.setAlpha((int) ((80 + 120 * wakePulseAlpha) * openFraction));
             canvas.drawCircle(0f, 0f, irisRadius * 2.25f, outerGlowPaint);
             canvas.restore();
         }
